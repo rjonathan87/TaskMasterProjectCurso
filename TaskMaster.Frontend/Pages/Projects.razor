@@ -1,0 +1,120 @@
+@page "/projects"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.JSInterop
+@inject ProjectService ProjectService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@attribute [Authorize]
+
+<h3>Mis Proyectos</h3>
+
+@if (projects == null)
+{
+    <p><em>Cargando proyectos...</em></p>
+}
+else
+{
+    <button class="btn btn-primary" @onclick="NavigateToCreateProject">Crear Nuevo Proyecto</button>
+    @if (projects.Any())
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Descripción</th>
+                    <th>Fecha de Creación</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var project in projects)
+                {
+                    <tr>
+                        <td>@project.Name</td>
+                        <td>@project.Description</td>
+                        <td>@project.CreatedAt.ToShortDateString()</td>
+                        <td>
+                            <button class="btn btn-info btn-sm" @onclick="(() => NavigateToProjectDetails(project.Id))">Ver</button>
+                            <button class="btn btn-warning btn-sm" @onclick="(() => NavigateToEditProject(project.Id))">Editar</button>
+                            <button class="btn btn-danger btn-sm" @onclick="(() => DeleteProject(project.Id))">Eliminar</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p>No hay proyectos disponibles. ¡Crea uno nuevo!</p>
+    }
+}
+
+@code {
+    private List<ProjectDto>? projects;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProjects();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadProjects();
+    }
+
+    private async Task LoadProjects()
+    {
+        try
+        {
+            projects = await ProjectService.GetAllProjects();
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = "Error al cargar proyectos. Asegúrate de que el backend esté funcionando y tengas permisos.";
+            Console.WriteLine($"Error al obtener proyectos: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Ocurrió un error inesperado al cargar proyectos.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    private void NavigateToCreateProject()
+    {
+        NavigationManager.NavigateTo("/projects/create");
+    }
+
+    private void NavigateToProjectDetails(Guid id)
+    {
+        NavigationManager.NavigateTo($"/projects/{id}");
+    }
+
+    private void NavigateToEditProject(Guid id)
+    {
+        NavigationManager.NavigateTo($"/projects/edit/{id}");
+    }
+
+    private async Task DeleteProject(Guid id)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "¿Estás seguro de que quieres eliminar este proyecto?"))
+        {
+            try
+            {
+                await ProjectService.DeleteProject(id);
+                await LoadProjects(); // Reload projects after deletion
+            }
+            catch (HttpRequestException ex)
+            {
+                errorMessage = "Error al eliminar el proyecto. Verifica tus permisos.";
+                Console.WriteLine($"Error al eliminar proyecto: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Ocurrió un error inesperado al eliminar el proyecto.";
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+    }
+}

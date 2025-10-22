@@ -1,0 +1,72 @@
+@page "/projects/{ProjectId:guid}/tasks/create"
+@using TaskMaster.Frontend.Models
+@using TaskMaster.Frontend.Services
+@using Microsoft.AspNetCore.Authorization
+@inject TaskService TaskService
+@inject NavigationManager NavigationManager
+@attribute [Authorize]
+
+<h3>Crear Nueva Tarea</h3>
+
+<EditForm Model="@createTask" OnValidSubmit="HandleSubmit">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div>
+        <label for="title">Título:</label>
+        <InputText id="title" @bind-Value="createTask.Title" />
+    </div>
+    <div>
+        <label for="description">Descripción:</label>
+        <InputTextArea id="description" @bind-Value="createTask.Description" />
+    </div>
+    <div>
+        <label for="dueDate">Fecha de Vencimiento:</label>
+        <InputDate id="dueDate" @bind-Value="createTask.DueDate" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Crear Tarea</button>
+    <button type="button" class="btn btn-secondary" @onclick="NavigateToProjectTasks">Cancelar</button>
+</EditForm>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p style="color: red;">@errorMessage</p>
+}
+
+@code {
+    [Parameter]
+    public Guid ProjectId { get; set; }
+
+    private CreateTaskRequest createTask = new CreateTaskRequest();
+    private string errorMessage = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        createTask.ProjectId = ProjectId;
+    }
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            await TaskService.CreateTask(createTask);
+            NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks");
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Error al crear la tarea: {ex.Message}";
+            Console.WriteLine($"Error al crear tarea: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ocurrió un error inesperado: {ex.Message}";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    private void NavigateToProjectTasks()
+    {
+        NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks");
+    }
+}
