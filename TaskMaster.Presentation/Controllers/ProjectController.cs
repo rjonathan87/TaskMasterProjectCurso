@@ -16,16 +16,37 @@ namespace TaskMaster.Presentation.Controllers
     [ApiController]
     [Route("api/v{version:apiVersion}/[controller]")]
     [ApiVersion("1.0")]
-    [Authorize] // Se deja comentado como en el lab 3
+    // [Authorize] // Se deja comentado como en el lab 3
     public class ProjectsController : ControllerBase
     {
         private readonly CreateProjectCommandHandler _createProjectHandler;
+        private readonly GetAllProjectsQueryHandler _getAllProjectsHandler;
+        private readonly GetProjectByIdQueryHandler _getProjectByIdHandler;
+        private readonly UpdateProjectCommandHandler _updateProjectHandler;
+        private readonly GetTasksByProjectIdQueryHandler _getTasksByProjectIdHandler;
+        private readonly CreateTaskCommandHandler _createTaskHandler;
         private readonly IMapper _mapper;
 
-        public ProjectsController(CreateProjectCommandHandler createProjectHandler, IMapper mapper)
+        public ProjectsController(CreateProjectCommandHandler createProjectHandler, GetAllProjectsQueryHandler getAllProjectsHandler, GetProjectByIdQueryHandler getProjectByIdHandler, UpdateProjectCommandHandler updateProjectHandler, GetTasksByProjectIdQueryHandler getTasksByProjectIdHandler, CreateTaskCommandHandler createTaskHandler, IMapper mapper)
         {
             _createProjectHandler = createProjectHandler;
+            _getAllProjectsHandler = getAllProjectsHandler;
+            _getProjectByIdHandler = getProjectByIdHandler;
             _mapper = mapper;
+            _updateProjectHandler = updateProjectHandler;
+            _getTasksByProjectIdHandler = getTasksByProjectIdHandler;
+            _createTaskHandler = createTaskHandler;
+        }
+
+        /// <summary>
+        /// Retrieves a list of all projects.
+        /// </summary>
+        /// <returns>A list of ProjectDto objects.</returns>
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<ProjectDto>>> GetAll()
+        {
+            var projects = await _getAllProjectsHandler.Handle(new GetAllProjectsQuery());
+            return Ok(projects);
         }
 
         /// <summary>
@@ -50,13 +71,66 @@ namespace TaskMaster.Presentation.Controllers
             return CreatedAtAction(nameof(GetById), new { id = project.Id, version = HttpContext.GetRequestedApiVersion()?.ToString() }, projectDto);
         }
 
-        // Placeholder for GetById, will be implemented later if needed
-        [HttpGet("{id}")]
-        public ActionResult<ProjectDto> GetById(Guid id)
+        /// <summary>
+        /// Updates an existing project.
+        /// </summary>
+        /// <param name="id">The ID of the project to update.</param>
+        /// <param name="request">The update request containing new project data.</param>
+        /// <returns>No content if successful, or NotFound if the project does not exist.</returns>
+        [HttpPut("{id}")]
+        public async Task<ActionResult> Update(Guid id, [FromBody] UpdateProjectRequest request)
         {
-            // This is a placeholder. In a real application, you would fetch the project from the database.
-            // For now, we'll just return a dummy Not Found.
-            return NotFound();
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            var command = new UpdateProjectCommand { Id = id, Request = request };
+            var result = await _updateProjectHandler.Handle(command);
+
+            if (!result) return NotFound();
+
+            return NoContent();
+        }
+
+        /// <summary>
+        /// Creates a new task for a specific project.
+        /// </summary>
+        /// <param name="projectId">The ID of the project to which the task will be added.</param>
+        /// <param name="request">The request containing the task details.</param>
+        /// <returns>The created TaskItemDto.</returns>
+        [HttpPost("{projectId}/Tasks")]
+        public async Task<ActionResult<TaskItemDto>> CreateTaskForProject(Guid projectId, [FromBody] CreateTaskRequest request)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+
+            request.ProjectId = projectId; // Ensure the ProjectId is set from the route
+            var task = await _createTaskHandler.Handle(request);
+            var taskDto = _mapper.Map<TaskItemDto>(task);
+            return CreatedAtAction(nameof(GetTasksByProjectId), new { projectId = projectId, id = task.Id, version = HttpContext.GetRequestedApiVersion()?.ToString() }, taskDto);
+        }
+
+        /// <summary>
+        /// Retrieves all tasks for a specific project.
+        /// </summary>
+        /// <param name="projectId">The ID of the project.</param>
+        /// <returns>A list of TaskItemDto objects.</returns>
+        [HttpGet("{projectId}/Tasks")]
+        public async Task<ActionResult<IEnumerable<TaskItemDto>>> GetTasksByProjectId(Guid projectId)
+        {
+            var query = new GetTasksByProjectIdQuery { ProjectId = projectId };
+            var tasks = await _getTasksByProjectIdHandler.Handle(query);
+            return Ok(tasks);
+        }
+
+        /// <summary>
+        /// Retrieves a project by its ID.
+        /// </summary>
+        /// <param name="id">The ID of the project to retrieve.</param>
+        /// <returns>The ProjectDto object if found, otherwise NotFound.</returns>
+        [HttpGet("{id}")]
+        public async Task<ActionResult<ProjectDto>> GetById(Guid id)
+        {
+            var projectDto = await _getProjectByIdHandler.Handle(new GetProjectByIdQuery { Id = id });
+            if (projectDto == null) return NotFound();
+            return Ok(projectDto);
         }
     }
 }

@@ -1,0 +1,57 @@
+@page "/login"
+@inject AuthService AuthService
+@inject NavigationManager NavigationManager
+@inject CustomAuthenticationStateProvider AuthStateProvider
+
+<h3>Iniciar Sesión</h3>
+
+<EditForm Model="@loginRequest" OnValidSubmit="@HandleLogin">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div>
+        <label>Email:</label>
+        <InputText @bind-Value="loginRequest.Email" />
+    </div>
+    <div>
+        <label>Contraseña:</label>
+        <InputText type="password" @bind-Value="loginRequest.Password" />
+    </div>
+    <button type="submit">Iniciar Sesión</button>
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <p style="color: red;">@errorMessage</p>
+    }
+</EditForm>
+
+@code {
+    private LoginRequest loginRequest = new LoginRequest();
+    private string errorMessage = string.Empty;
+
+    private async Task HandleLogin()
+    {
+        try
+        {
+            var authResponse = await AuthService.Login(loginRequest);
+            if (authResponse != null && authResponse.Success)
+            {
+                AuthStateProvider.MarkUserAsAuthenticated(loginRequest.Email!); // Notify authentication state changed
+                NavigationManager.NavigateTo("/projects"); // Redirect to projects page
+            }
+            else
+            {
+                errorMessage = authResponse?.Errors != null && authResponse.Errors.Any() ? string.Join(", ", authResponse.Errors) : "Credenciales inválidas.";
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = "Error de conexión o credenciales inválidas.";
+            Console.WriteLine($"Error de login: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Ocurrió un error inesperado.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+}

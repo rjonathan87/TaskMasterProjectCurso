@@ -34,6 +34,18 @@ try
 
     builder.Host.UseSerilog();
 
+    builder.Services.AddCors(options =>
+    {
+        options.AddPolicy("AllowBlazorFrontend",
+            builder =>
+            {
+                builder.WithOrigins("https://localhost:7258") // Adjust this to your Blazor app's URL
+                       .AllowAnyHeader()
+                       .AllowAnyMethod()
+                       .AllowCredentials();
+            });
+    });
+
     builder.Services.AddControllers();
     builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
 
@@ -113,6 +125,10 @@ try
     builder.Services.AddScoped<DeleteTaskCommandHandler>();
     builder.Services.AddScoped<GetAllTasksQueryHandler>();
     builder.Services.AddScoped<CreateProjectCommandHandler>();
+    builder.Services.AddScoped<GetAllProjectsQueryHandler>();
+    builder.Services.AddScoped<GetProjectByIdQueryHandler>();
+    builder.Services.AddScoped<UpdateProjectCommandHandler>();
+    builder.Services.AddScoped<GetTasksByProjectIdQueryHandler>();
     builder.Services.AddScoped<ITokenService, TokenService>();
 
     builder.Services.AddLogging();
@@ -155,6 +171,7 @@ try
 
     // app.UseHttpsRedirection();
     app.UseMiddleware<ExceptionHandlerMiddleware>();
+    app.UseCors("AllowBlazorFrontend"); // Apply the CORS policy
     app.UseAuthentication();
     app.UseAuthorization();
     app.MapControllers();

@@ -1,0 +1,119 @@
+@page "/projects/{ProjectId:guid}/tasks"
+@using Microsoft.AspNetCore.Authorization
+@inject TaskService TaskService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@attribute [Authorize]
+
+<h3>Tareas del Proyecto</h3>
+
+@if (tasks == null)
+{
+    <p><em>Cargando tareas...</em></p>
+}
+else
+{
+    <button class="btn btn-primary" @onclick="NavigateToCreateTask">Crear Nueva Tarea</button>
+    @if (tasks.Any())
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Título</th>
+                    <th>Descripción</th>
+                    <th>Estado</th>
+                    <th>Fecha de Vencimiento</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var task in tasks)
+                {
+                    <tr>
+                        <td>@task.Title</td>
+                        <td>@task.Description</td>
+                        <td>@task.Status</td>
+                        <td>@(task.DueDate?.ToShortDateString())</td>
+                        <td>
+                            <button class="btn btn-info btn-sm" @onclick="(() => NavigateToTaskDetails(task.Id))">Ver</button>
+                            <button class="btn btn-warning btn-sm" @onclick="(() => NavigateToEditTask(task.Id))">Editar</button>
+                            <button class="btn btn-danger btn-sm" @onclick="(() => DeleteTask(task.Id))">Eliminar</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <p>No hay tareas para este proyecto. ¡Crea una nueva!</p>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid ProjectId { get; set; }
+
+    private List<TaskItemDto>? tasks;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTasks();
+    }
+
+    private async Task LoadTasks()
+    {
+        try
+        {
+            tasks = await TaskService.GetTasksByProjectId(ProjectId);
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = "Error al cargar tareas. Asegúrate de que el backend esté funcionando y tengas permisos.";
+            Console.WriteLine($"Error al obtener tareas: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Ocurrió un error inesperado al cargar tareas.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    private void NavigateToCreateTask()
+    {
+        NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks/create");
+    }
+
+    private void NavigateToTaskDetails(Guid taskId)
+    {
+        NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks/{taskId}");
+    }
+
+    private void NavigateToEditTask(Guid taskId)
+    {
+        NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks/edit/{taskId}");
+    }
+
+    private async Task DeleteTask(Guid taskId)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "¿Estás seguro de que quieres eliminar esta tarea?"))
+        {
+            try
+            {
+                await TaskService.DeleteTask(ProjectId, taskId);
+                await LoadTasks(); // Reload tasks after deletion
+            }
+            catch (HttpRequestException ex)
+            {
+                errorMessage = "Error al eliminar la tarea. Verifica tus permisos.";
+                Console.WriteLine($"Error al eliminar tarea: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Ocurrió un error inesperado al eliminar la tarea.";
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+    }
+}

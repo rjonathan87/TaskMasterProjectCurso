@@ -1,0 +1,139 @@
+@page "/projects/{ProjectId:guid}/tasks/edit/{TaskId:guid}"
+@page "/projects/{ProjectId:guid}/tasks/{TaskId:guid}"
+@using Microsoft.AspNetCore.Authorization
+@inject TaskService TaskService
+@inject NavigationManager NavigationManager
+@attribute [Authorize]
+
+<h3>@(TaskId == Guid.Empty ? "Crear Nueva Tarea" : "Detalles de la Tarea")</h3>
+
+@if (loading)
+{
+    <p><em>Cargando tarea...</em></p>
+}
+else
+{
+    <EditForm Model="@updateTask" OnValidSubmit="HandleSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div>
+            <label for="title">Título:</label>
+            <InputText id="title" @bind-Value="updateTask.Title" disabled="@IsViewing" />
+        </div>
+        <div>
+            <label for="description">Descripción:</label>
+            <InputTextArea id="description" @bind-Value="updateTask.Description" disabled="@IsViewing" />
+        </div>
+        <div>
+            <label for="status">Estado:</label>
+            <InputSelect id="status" @bind-Value="updateTask.Status" disabled="@IsViewing">
+                @foreach (var status in Enum.GetValues(typeof(TaskMaster.Frontend.Models.TaskStatus)))
+                {
+                    <option value="@status">@status</option>
+                }
+            </InputSelect>
+        </div>
+        <div>
+            <label for="dueDate">Fecha de Vencimiento:</label>
+            <InputDate id="dueDate" @bind-Value="updateTask.DueDate" disabled="@IsViewing" />
+        </div>
+
+        @if (!IsViewing)
+        {
+            <button type="submit" class="btn btn-primary">@(TaskId == Guid.Empty ? "Crear" : "Guardar Cambios")</button>
+        }
+
+        <button type="button" class="btn btn-secondary"
+            @onclick="@( () => NavigationManager.NavigateTo("/projects/" + ProjectId + "/tasks") )">
+            Volver a Tareas
+        </button>
+    </EditForm>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <p style="color: red;">@errorMessage</p>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid ProjectId { get; set; }
+
+    [Parameter]
+    public Guid TaskId { get; set; }
+
+    private UpdateTaskRequest updateTask = new UpdateTaskRequest(); // Para crear y actualizar
+    private string errorMessage = string.Empty;
+    private bool loading = true;
+
+    private bool IsViewing => NavigationManager.Uri.Contains($"/projects/{ProjectId}/tasks/{TaskId}") && !NavigationManager.Uri.Contains("/edit");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (TaskId != Guid.Empty)
+        {
+            try
+            {
+                var taskDto = await TaskService.GetTaskById(ProjectId, TaskId);
+                if (taskDto != null)
+                {
+                    updateTask.Id = taskDto.Id;
+                    updateTask.Title = taskDto.Title ?? string.Empty;
+                    updateTask.Description = taskDto.Description ?? string.Empty;
+                    updateTask.Status = taskDto.Status;
+                    updateTask.DueDate = taskDto.DueDate;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                errorMessage = "Error al cargar la tarea. Asegúrate de que el backend esté funcionando y tengas permisos.";
+                Console.WriteLine($"Error al obtener tarea: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Ocurrió un error inesperado al cargar la tarea.";
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+        
+        loading = false;
+    }
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            if (TaskId == Guid.Empty)
+            {
+                // Crear nueva tarea
+                var createTask = new CreateTaskRequest
+                {
+                    Title = updateTask.Title,
+                    Description = updateTask.Description,
+                    DueDate = updateTask.DueDate,
+                    ProjectId = ProjectId
+                };
+                await TaskService.CreateTask(createTask);
+                NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks");
+            }
+            else
+            {
+                // Actualizar tarea existente
+                updateTask.ProjectId = ProjectId; // Set ProjectId from route parameter
+                await TaskService.UpdateTask(ProjectId, TaskId, updateTask);
+                NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks");
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = "Error al guardar la tarea. Verifica tus datos y permisos.";
+            Console.WriteLine($"Error al guardar tarea: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Ocurrió un error inesperado al guardar la tarea.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+}

@@ -21,5 +21,6 @@ namespace TaskMaster.Application.DTOs
 
         public Guid? AssignedToId { get; set; }
         public DateTime? DueDate { get; set; }
+        public Guid ProjectId { get; set; }
     }
 }

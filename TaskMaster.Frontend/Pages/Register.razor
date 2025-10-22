@@ -1,0 +1,48 @@
+@page "/register"
+@inject AuthService AuthService
+@inject NavigationManager NavigationManager
+
+<h3>Registrarse</h3>
+
+<EditForm Model="@registerRequest" OnValidSubmit="@HandleRegister">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div>
+        <label>Email:</label>
+        <InputText @bind-Value="registerRequest.Email" />
+    </div>
+    <div>
+        <label>Contraseña:</label>
+        <InputText type="password" @bind-Value="registerRequest.Password" />
+    </div>
+    <button type="submit">Registrar</button>
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <p style="color: red;">@errorMessage</p>
+    }
+</EditForm>
+
+@code {
+    private RegisterRequest registerRequest = new RegisterRequest();
+    private string errorMessage = string.Empty;
+
+    private async Task HandleRegister()
+    {
+        try
+        {
+            await AuthService.Register(registerRequest);
+            NavigationManager.NavigateTo("/login"); // Redirect to login page after successful registration
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = "Error de registro. Inténtalo de nuevo.";
+            Console.WriteLine($"Error de registro: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Ocurrió un error inesperado.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+}

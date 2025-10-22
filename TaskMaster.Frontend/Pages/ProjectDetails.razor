@@ -1,0 +1,121 @@
+@page "/projects/create"
+@page "/projects/edit/{ProjectId:guid}"
+@page "/projects/{ProjectId:guid}"
+@using Microsoft.AspNetCore.Authorization
+@inject ProjectService ProjectService
+@inject NavigationManager NavigationManager
+@attribute [Authorize]
+
+<h3>@(ProjectId == Guid.Empty ? "Crear Nuevo Proyecto" : "Detalles del Proyecto")</h3>
+
+@if (project == null && ProjectId != Guid.Empty)
+{
+    <p><em>Cargando proyecto...</em></p>
+}
+else
+{
+    <EditForm Model="@project" OnValidSubmit="@HandleSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div>
+            <label for="name">Nombre:</label>
+            <InputText id="name" @bind-Value="project!.Name" disabled="@IsViewing" />
+        </div>
+        <div>
+            <label for="description">Descripción:</label>
+            <InputTextArea id="description" @bind-Value="project.Description" disabled="@IsViewing" />
+        </div>
+
+        @if (!IsViewing)
+        {
+            <button type="submit" class="btn btn-primary">@(ProjectId == Guid.Empty ? "Crear" : "Guardar Cambios")</button>
+        }
+        else
+        {
+            <button class="btn btn-info" @onclick="NavigateToProjectTasks">Ver Tareas</button>
+        }
+        <button type="button" class="btn btn-secondary" @onclick="NavigateToProjects">Volver a Proyectos</button>
+    </EditForm>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <p style="color: red;">@errorMessage</p>
+    }
+}
+
+@code {
+    [Parameter]
+    public Guid ProjectId { get; set; }
+
+    private CreateProjectRequest project = new CreateProjectRequest(); // Used for create/update
+    private ProjectDto? projectDto; // Used for viewing
+    private string errorMessage = string.Empty;
+
+    private bool IsViewing => NavigationManager.Uri.Contains($"/projects/{ProjectId}") && !NavigationManager.Uri.Contains("/edit");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ProjectId != Guid.Empty)
+        {
+            try
+            {
+                projectDto = await ProjectService.GetProjectById(ProjectId);
+                if (projectDto != null)
+                {
+                    project.Name = projectDto.Name;
+                    project.Description = projectDto.Description;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                errorMessage = "Error al cargar el proyecto. Asegúrate de que el backend esté funcionando y tengas permisos.";
+                Console.WriteLine($"Error al obtener proyecto: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Ocurrió un error inesperado al cargar el proyecto.";
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            if (ProjectId == Guid.Empty)
+            {
+                // Create new project
+                await ProjectService.CreateProject(project);
+                NavigationManager.NavigateTo("/projects");
+            }
+            else
+            {
+                // Update existing project
+                await ProjectService.UpdateProject(ProjectId, project);
+                NavigationManager.NavigateTo("/projects");
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = "Error al guardar el proyecto. Verifica tus datos y permisos.";
+            Console.WriteLine($"Error al guardar proyecto: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Ocurrió un error inesperado al guardar el proyecto.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    private void NavigateToProjectTasks()
+    {
+        NavigationManager.NavigateTo($"/projects/{ProjectId}/tasks");
+    }
+
+    private void NavigateToProjects()
+    {
+        NavigationManager.NavigateTo("/projects");
+    }
+}
